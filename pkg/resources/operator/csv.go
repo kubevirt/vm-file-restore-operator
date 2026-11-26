@@ -250,11 +250,6 @@ func NewClusterServiceVersion(data *ClusterServiceVersionData) (*csvv1alpha1.Clu
 									Resources: []string{"leases"},
 									Verbs:     []string{"get", "list", "watch", "create", "update", "patch", "delete"},
 								},
-								{
-									APIGroups: []string{""},
-									Resources: []string{"events"},
-									Verbs:     []string{"create", "patch"},
-								},
 							},
 						},
 					},
@@ -326,6 +321,11 @@ func NewClusterServiceVersion(data *ClusterServiceVersionData) (*csvv1alpha1.Clu
 									APIGroups: []string{""},
 									Resources: []string{"pods"},
 									Verbs:     []string{"list", "watch"},
+								},
+								{
+									APIGroups: []string{""},
+									Resources: []string{"events"},
+									Verbs:     []string{"create", "patch"},
 								},
 							},
 						},
