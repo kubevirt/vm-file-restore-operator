@@ -183,7 +183,7 @@ func TestCSVRBACPermissions(t *testing.T) {
 
 	permissions := csv.Spec.InstallStrategy.StrategySpec.Permissions
 	require.Len(t, permissions, 1)
-	require.Len(t, permissions[0].Rules, 5)
+	require.Len(t, permissions[0].Rules, 4)
 	for _, expected := range []policyRuleExpectation{
 		{apiGroup: "", resources: []string{"configmaps", "secrets"}, verbs: []string{"create"}},
 		{
@@ -198,7 +198,6 @@ func TestCSVRBACPermissions(t *testing.T) {
 			resourceNames: []string{"vm-file-restore-operator-ssh"},
 			verbs:         []string{"get"},
 		},
-		{apiGroup: "", resources: []string{"events"}, verbs: []string{"create", "patch"}},
 		{
 			apiGroup:  "coordination.k8s.io",
 			resources: []string{"leases"},
@@ -212,7 +211,7 @@ func TestCSVRBACPermissions(t *testing.T) {
 	require.Len(t, clusterPerms, 1)
 	assert.Equal(t, permissions[0].ServiceAccountName, clusterPerms[0].ServiceAccountName)
 	assert.Equal(t, "vm-file-restore-operator-controller-manager", clusterPerms[0].ServiceAccountName)
-	require.Len(t, clusterPerms[0].Rules, 13)
+	require.Len(t, clusterPerms[0].Rules, 14)
 	for _, expected := range []policyRuleExpectation{
 		{
 			apiGroup:  "filerestore.kubevirt.io",
@@ -247,6 +246,7 @@ func TestCSVRBACPermissions(t *testing.T) {
 		{apiGroup: "authorization.k8s.io", resources: []string{"subjectaccessreviews"}, verbs: []string{"create"}},
 		{apiGroup: "", resources: []string{"persistentvolumeclaims"}, verbs: []string{"get", "list", "watch"}},
 		{apiGroup: "", resources: []string{"pods"}, verbs: []string{"list", "watch"}},
+		{apiGroup: "", resources: []string{"events"}, verbs: []string{"create", "patch"}},
 	} {
 		requirePolicyRule(t, clusterPerms[0].Rules, expected)
 	}
@@ -268,9 +268,24 @@ func TestCSVRBACPermissionsMatchManifests(t *testing.T) {
 	metricsAuthRole := readClusterRole(t, filepath.Join("..", "..", "..", "config", "rbac", "metrics_auth_role.yaml"))
 	leaderElectionRole := readRole(t, filepath.Join("..", "..", "..", "config", "rbac", "leader_election_role.yaml"))
 
+	strategy := csv.Spec.InstallStrategy.StrategySpec
+	allCSVRules := append(csvPermissionRules(strategy), csvClusterPermissionRules(strategy)...)
+
+	// Total rule set must equal union of all manifest roles.
 	want := normalizePolicyRules(append(append(managerRole.Rules, metricsAuthRole.Rules...), leaderElectionRole.Rules...))
-	got := normalizePolicyRules(csvPolicyRules(csv))
-	assert.Equal(t, want, got)
+	got := normalizePolicyRules(allCSVRules)
+	require.Equal(t, want, got, "total rule set mismatch")
+
+	// The operator publishes Events in workload namespaces, so events must be
+	// cluster-scoped (see CNV-102335) — not in namespace-scoped Permissions.
+	for _, rule := range csvPermissionRules(strategy) {
+		if !slices.Contains(rule.APIGroups, "") {
+			continue
+		}
+		for _, res := range rule.Resources {
+			assert.NotEqual(t, "events", res, "events must not appear in namespace-scoped Permissions")
+		}
+	}
 }
 
 type policyRuleExpectation struct {
@@ -283,10 +298,10 @@ type policyRuleExpectation struct {
 func requirePolicyRule(t *testing.T, rules []rbacv1.PolicyRule, expected policyRuleExpectation) {
 	t.Helper()
 	for _, rule := range rules {
-		if slices.Equal(rule.APIGroups, []string{expected.apiGroup}) &&
-			slices.Equal(rule.Resources, expected.resources) &&
-			slices.Equal(rule.ResourceNames, expected.resourceNames) &&
-			slices.Equal(rule.Verbs, expected.verbs) {
+		if sortedStrings(rule.APIGroups) == sortedStrings([]string{expected.apiGroup}) &&
+			sortedStrings(rule.Resources) == sortedStrings(expected.resources) &&
+			sortedStrings(rule.ResourceNames) == sortedStrings(expected.resourceNames) &&
+			sortedStrings(rule.Verbs) == sortedStrings(expected.verbs) {
 			return
 		}
 	}
@@ -315,12 +330,16 @@ func readRole(t *testing.T, path string) *rbacv1.Role {
 	return role
 }
 
-func csvPolicyRules(csv *csvv1alpha1.ClusterServiceVersion) []rbacv1.PolicyRule {
-	strategy := csv.Spec.InstallStrategy.StrategySpec
+func csvPermissionRules(strategy csvv1alpha1.StrategyDetailsDeployment) []rbacv1.PolicyRule {
 	rules := make([]rbacv1.PolicyRule, 0)
 	for _, permission := range strategy.Permissions {
 		rules = append(rules, permission.Rules...)
 	}
+	return rules
+}
+
+func csvClusterPermissionRules(strategy csvv1alpha1.StrategyDetailsDeployment) []rbacv1.PolicyRule {
+	rules := make([]rbacv1.PolicyRule, 0)
 	for _, permission := range strategy.ClusterPermissions {
 		rules = append(rules, permission.Rules...)
 	}
