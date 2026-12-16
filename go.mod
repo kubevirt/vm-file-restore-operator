@@ -5,7 +5,7 @@ go 1.26.7
 require (
 	github.com/ghodss/yaml v1.0.0
 	github.com/kubernetes-csi/external-snapshotter/client/v6 v6.3.0
-	github.com/onsi/ginkgo/v2 v2.36.0
+	github.com/onsi/ginkgo/v2 v2.37.0
 	github.com/onsi/gomega v1.45.0
 	github.com/operator-framework/api v0.17.6
 	github.com/stretchr/testify v1.12.1
