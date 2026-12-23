@@ -242,7 +242,7 @@ func TestHandleCleanupPhase_SucceedsWithWarningWhenVolumeDetachmentTimesOut(t *t
 
 	result, err := handleCleanupPhase(ctx, reconciler, vmfr)
 	require.NoError(t, err)
-	assert.Zero(t, result.RequeueAfter)
+	assert.True(t, result.IsZero())
 
 	updated := &restorev1alpha1.VirtualMachineFileRestore{}
 	require.NoError(t, k8sClient.Get(ctx, client.ObjectKeyFromObject(vmfr), updated))
