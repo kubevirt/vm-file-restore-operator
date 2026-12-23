@@ -113,7 +113,8 @@ func transitionPhase(ctx context.Context, r *VirtualMachineFileRestoreReconciler
 	}
 
 	// Set CompletionTime if terminal phase
-	if newPhase == restorev1alpha1.RestorePhaseSucceeded || newPhase == restorev1alpha1.RestorePhaseFailed {
+	terminalPhase := newPhase == restorev1alpha1.RestorePhaseSucceeded || newPhase == restorev1alpha1.RestorePhaseFailed
+	if terminalPhase {
 		now := metav1.Now()
 		vmfr.Status.CompletionTime = &now
 	}
@@ -139,7 +140,10 @@ func transitionPhase(ctx context.Context, r *VirtualMachineFileRestoreReconciler
 	}
 	r.Recorder.Event(vmfr, eventType, string(newPhase), message)
 
-	return ctrl.Result{Requeue: true}, nil
+	if terminalPhase {
+		return ctrl.Result{}, nil
+	}
+	return ctrl.Result{RequeueAfter: restoreProgressDelay}, nil
 }
 
 // incrementRetryAndRequeue increments a retry counter annotation, updates the last-check

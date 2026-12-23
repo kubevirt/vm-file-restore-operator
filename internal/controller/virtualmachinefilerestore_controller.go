@@ -37,6 +37,8 @@ import (
 
 const (
 	finalizerName = "filerestore.kubevirt.io/cleanup"
+	// Schedule the next step promptly after persisting restore state.
+	restoreProgressDelay = 5 * time.Millisecond
 )
 
 // VirtualMachineFileRestoreReconciler reconciles a VirtualMachineFileRestore object
@@ -128,7 +130,7 @@ func (r *VirtualMachineFileRestoreReconciler) Reconcile(ctx context.Context, req
 			logger.Error(err, "Failed to add finalizer")
 			return ctrl.Result{}, err
 		}
-		return ctrl.Result{Requeue: true}, nil
+		return ctrl.Result{RequeueAfter: restoreProgressDelay}, nil
 	}
 
 	// If already completed or failed, nothing to do

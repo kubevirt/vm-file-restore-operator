@@ -110,7 +110,7 @@ var _ = Describe("VirtualMachineFileRestore Controller", func() {
 			Expect(resource.Finalizers).To(ContainElement("filerestore.kubevirt.io/cleanup"))
 		})
 
-		It("should add finalizer on first reconcile", func() {
+		It("should add the finalizer and schedule a follow-up on first reconcile", func() {
 			By("creating the reconciler")
 			controllerReconciler := &VirtualMachineFileRestoreReconciler{
 				Client: k8sClient,
@@ -124,11 +124,12 @@ var _ = Describe("VirtualMachineFileRestore Controller", func() {
 			Expect(resource.Finalizers).To(BeEmpty())
 
 			By("reconciling the resource")
-			// May fail in Init phase (missing VM), but finalizer should be added first
-			// We intentionally don't check the error - reconcile happens in background
-			_, _ = controllerReconciler.Reconcile(ctx, reconcile.Request{
+			result, err := controllerReconciler.Reconcile(ctx, reconcile.Request{
 				NamespacedName: typeNamespacedName,
 			})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(result.RequeueAfter).To(BeNumerically(">", 0))
+			Expect(result).To(Equal(reconcile.Result{RequeueAfter: restoreProgressDelay}))
 
 			By("verifying finalizer was added")
 			err = k8sClient.Get(ctx, typeNamespacedName, resource)

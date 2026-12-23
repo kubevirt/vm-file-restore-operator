@@ -327,36 +327,33 @@ users:
       - %s
 `, sshPubKey)
 
-	disks := []kubevirtv1.Disk{
-		{
-			Name: bootDisk,
-			DiskDevice: kubevirtv1.DiskDevice{
-				Disk: &kubevirtv1.DiskTarget{Bus: "virtio"},
-			},
+	disks := make([]kubevirtv1.Disk, 1, len(extraDisks)+2)
+	disks[0] = kubevirtv1.Disk{
+		Name: bootDisk,
+		DiskDevice: kubevirtv1.DiskDevice{
+			Disk: &kubevirtv1.DiskTarget{Bus: "virtio"},
 		},
 	}
-	volumes := []kubevirtv1.Volume{
-		{
-			Name: bootDisk,
-			VolumeSource: kubevirtv1.VolumeSource{
-				DataVolume: &kubevirtv1.DataVolumeSource{Name: bootDisk},
-			},
+	volumes := make([]kubevirtv1.Volume, 1, len(extraDisks)+2)
+	volumes[0] = kubevirtv1.Volume{
+		Name: bootDisk,
+		VolumeSource: kubevirtv1.VolumeSource{
+			DataVolume: &kubevirtv1.DataVolumeSource{Name: bootDisk},
 		},
 	}
-	dvTemplates := []kubevirtv1.DataVolumeTemplateSpec{
-		{
-			ObjectMeta: metav1.ObjectMeta{Name: bootDisk},
-			Spec: cdiv1beta1.DataVolumeSpec{
-				Source: &cdiv1beta1.DataVolumeSource{
-					Registry: &cdiv1beta1.DataVolumeSourceRegistry{
-						URL: func() *string { s := "docker://quay.io/containerdisks/fedora:44"; return &s }(),
-					},
+	dvTemplates := make([]kubevirtv1.DataVolumeTemplateSpec, 1, len(extraDisks)+1)
+	dvTemplates[0] = kubevirtv1.DataVolumeTemplateSpec{
+		ObjectMeta: metav1.ObjectMeta{Name: bootDisk},
+		Spec: cdiv1beta1.DataVolumeSpec{
+			Source: &cdiv1beta1.DataVolumeSource{
+				Registry: &cdiv1beta1.DataVolumeSourceRegistry{
+					URL: func() *string { s := "docker://quay.io/containerdisks/fedora:44"; return &s }(),
 				},
-				Storage: &cdiv1beta1.StorageSpec{
-					Resources: corev1.VolumeResourceRequirements{
-						Requests: corev1.ResourceList{
-							corev1.ResourceStorage: resource.MustParse(diskSize),
-						},
+			},
+			Storage: &cdiv1beta1.StorageSpec{
+				Resources: corev1.VolumeResourceRequirements{
+					Requests: corev1.ResourceList{
+						corev1.ResourceStorage: resource.MustParse(diskSize),
 					},
 				},
 			},

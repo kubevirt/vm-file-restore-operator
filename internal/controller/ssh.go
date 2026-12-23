@@ -104,7 +104,7 @@ func ConnectSSH(ip string, privateKey []byte) (*SSHClient, error) {
 // The command execution respects the provided context for cancellation and timeout.
 // If the context is cancelled, the session is closed and ctx.Err() is returned.
 // Partial stdout/stderr output captured before cancellation is still returned.
-func (c *SSHClient) RunCommand(ctx context.Context, command string) (stdout, stderr string, err error) {
+func (c *SSHClient) RunCommand(ctx context.Context, command string) (string, string, error) {
 	session, err := c.client.NewSession()
 	if err != nil {
 		return "", "", fmt.Errorf("failed to create session: %w", err)
@@ -116,9 +116,11 @@ func (c *SSHClient) RunCommand(ctx context.Context, command string) (stdout, std
 	session.Stderr = &stderrBuf
 
 	// Run command in goroutine to support context cancellation
-	errCh := make(chan error, 1)
+	done := make(chan struct{})
+	var commandErr error
 	go func() {
-		errCh <- session.Run(command)
+		commandErr = session.Run(command)
+		close(done)
 	}()
 
 	select {
@@ -129,13 +131,13 @@ func (c *SSHClient) RunCommand(ctx context.Context, command string) (stdout, std
 		// Brief grace period for cleanup
 		select {
 		case <-time.After(200 * time.Millisecond):
-		case <-errCh: // Process exited cleanly
+		case <-done:
 		}
 		// Note: defer will close session, which terminates the goroutine
 		// Return partial output for debugging
 		return stdoutBuf.String(), stderrBuf.String(), fmt.Errorf("command cancelled: %w", ctx.Err())
-	case err = <-errCh:
-		return stdoutBuf.String(), stderrBuf.String(), err
+	case <-done:
+		return stdoutBuf.String(), stderrBuf.String(), commandErr
 	}
 }
 
