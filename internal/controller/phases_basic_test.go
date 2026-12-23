@@ -13,6 +13,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/tools/record"
 	v1 "kubevirt.io/api/core/v1"
+	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
@@ -451,8 +452,10 @@ func TestSkipRestoringIfPhaseAdvanced(t *testing.T) {
 	})
 }
 
-// Test transitionPhase timestamp logic - verifies StartTime/CompletionTime behavior
-func TestTransitionPhase_Timestamps(t *testing.T) {
+func TestTransitionPhase_PersistsNonterminalPhaseAndRequeues(t *testing.T) {
+	scheme := runtime.NewScheme()
+	require.NoError(t, restorev1alpha1.AddToScheme(scheme))
+
 	vmfr := &restorev1alpha1.VirtualMachineFileRestore{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      "test-restore",
@@ -462,14 +465,22 @@ func TestTransitionPhase_Timestamps(t *testing.T) {
 			Phase: restorev1alpha1.RestorePhaseNew,
 		},
 	}
+	reconciler := &VirtualMachineFileRestoreReconciler{
+		Client:   fake.NewClientBuilder().WithScheme(scheme).WithStatusSubresource(vmfr).WithObjects(vmfr).Build(),
+		Recorder: record.NewFakeRecorder(1),
+	}
 
-	// StartTime should be nil initially
-	assert.Nil(t, vmfr.Status.StartTime)
-	assert.Nil(t, vmfr.Status.CompletionTime)
+	ctx := t.Context()
+	result, err := transitionPhase(ctx, reconciler, vmfr, restorev1alpha1.RestorePhaseHotplugging, "Starting volume hotplug")
+	require.NoError(t, err)
+	assert.Positive(t, result.RequeueAfter)
+	assert.Equal(t, ctrl.Result{RequeueAfter: restoreProgressDelay}, result)
 
-	// Note: Full transition testing requires reconciler with Event recorder,
-	// but the timestamp logic in transitionPhase (phases.go:87-98) is covered
-	// by integration tests
+	persisted := &restorev1alpha1.VirtualMachineFileRestore{}
+	require.NoError(t, reconciler.Get(ctx, client.ObjectKeyFromObject(vmfr), persisted))
+	assert.Equal(t, restorev1alpha1.RestorePhaseHotplugging, persisted.Status.Phase)
+	assert.NotNil(t, persisted.Status.StartTime)
+	assert.Nil(t, persisted.Status.CompletionTime)
 }
 
 // Test GetVolumeName panic on empty input - verifies panic guard (hotplug.go:23-25)
