@@ -9,7 +9,7 @@ require (
 	github.com/onsi/gomega v1.45.0
 	github.com/operator-framework/api v0.17.6
 	github.com/stretchr/testify v1.12.1
-	golang.org/x/crypto v0.61.0
+	golang.org/x/crypto v0.62.0
 	k8s.io/api v0.36.4
 	k8s.io/apimachinery v0.36.4
 	k8s.io/client-go v0.36.4
